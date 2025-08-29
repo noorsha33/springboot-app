@@ -1,0 +1,65 @@
+package com.example.sqlchallenge;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.http.*;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@SpringBootApplication
+public class SqlChallengeApplication implements CommandLineRunner {
+
+    private static final String INIT_URL = "https://bfhldevapigw.healthrx.co.in/hiring/generateWebhook/JAVA";
+
+    public static void main(String[] args) {
+        SpringApplication.run(SqlChallengeApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) throws Exception {
+        RestTemplate restTemplate = new RestTemplate();
+
+        // Step 1: Send details to generate webhook
+        Map<String, String> requestBody = new HashMap<>();
+        requestBody.put("name", "Akula Noorshavali");
+        requestBody.put("regNo", "22BEC7291");
+        requestBody.put("email", "noorshavali52@gmail.com");
+
+        ResponseEntity<Map> response = restTemplate.postForEntity(INIT_URL, requestBody, Map.class);
+
+        if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+            String webhook = (String) response.getBody().get("webhook");
+            String accessToken = (String) response.getBody().get("accessToken");
+
+            System.out.println("Webhook: " + webhook);
+            System.out.println("AccessToken: " + accessToken);
+
+            // Step 2: Prepare final SQL query
+            String finalQuery = "SELECT p.AMOUNT AS SALARY, CONCAT(e.FIRST_NAME, ' ', e.LAST_NAME) AS NAME, "
+                    + "TIMESTAMPDIFF(YEAR, e.DOB, CURDATE()) AS AGE, d.DEPARTMENT_NAME "
+                    + "FROM PAYMENTS p JOIN EMPLOYEE e ON p.EMP_ID = e.EMP_ID "
+                    + "JOIN DEPARTMENT d ON e.DEPARTMENT = d.DEPARTMENT_ID "
+                    + "WHERE DAY(p.PAYMENT_TIME) <> 1 "
+                    + "ORDER BY p.AMOUNT DESC LIMIT 1;";
+
+            Map<String, String> queryBody = new HashMap<>();
+            queryBody.put("finalQuery", finalQuery);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setBearerAuth(accessToken);
+
+            HttpEntity<Map<String, String>> entity = new HttpEntity<>(queryBody, headers);
+
+            ResponseEntity<String> submitResponse = restTemplate.postForEntity(webhook, entity, String.class);
+
+            System.out.println("Submission Response: " + submitResponse.getStatusCode());
+            System.out.println("Response Body: " + submitResponse.getBody());
+        } else {
+            System.out.println("Failed to get webhook response!");
+        }
+    }
+}
